@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/formatters.dart';
+import '../../core/theme.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/office_providers.dart';
 import '../../repositories/repositories.dart';
@@ -45,16 +46,16 @@ class _SettlementView extends StatelessWidget {
             ? const SizedBox()
             : ListView(padding: const EdgeInsets.only(bottom: 24), children: [
                 if (!returnsOnly)
-                  SectionCard(title: 'Money · المبالغ', children: [
-                    InfoRow('Loaded invoices', money(s.loadedValue)),
-                    InfoRow('Returned goods', money(s.returnedValue)),
-                    InfoRow('Delivered goods', money(s.deliveredValue)),
-                    InfoRow('Credit sales (آجل)', money(s.creditSales)),
-                    const Divider(),
-                    InfoRow('Required to collect', money(s.requiredCollection), bold: true),
-                    InfoRow('Collected', money(s.collectedAmount), bold: true),
-                    InfoRow('Difference', money(s.difference),
-                        bold: true, color: s.difference == 0 ? Colors.green : Colors.red),
+                  // The §14 calculation, read top to bottom like a receipt.
+                  SectionCard(title: 'Money · المبالغ', icon: Icons.receipt_long_outlined, children: [
+                    _ReceiptLine('Loaded invoices', money(s.loadedValue)),
+                    _ReceiptLine('Returned goods', money(s.returnedValue), sign: '−'),
+                    _ReceiptLine('Delivered goods', money(s.deliveredValue), sign: '=', strong: true),
+                    _ReceiptLine('Credit sales (آجل)', money(s.creditSales), sign: '−'),
+                    _ReceiptLine('Required to collect', money(s.requiredCollection), sign: '=', strong: true),
+                    _ReceiptLine('Collected by driver', money(s.collectedAmount)),
+                    const SizedBox(height: 10),
+                    _DifferenceBadge(s.difference),
                   ]),
                 SectionCard(
                   title: 'Returned goods · المرتجعات',
@@ -121,6 +122,64 @@ class _SettlementView extends StatelessWidget {
                   ),
               ]),
       ),
+    );
+  }
+}
+
+/// One line of the settlement receipt: optional − / = sign, label, amount.
+class _ReceiptLine extends StatelessWidget {
+  const _ReceiptLine(this.label, this.value, {this.sign, this.strong = false});
+  final String label;
+  final String value;
+  final String? sign;
+  final bool strong;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = TextStyle(
+      fontWeight: strong ? FontWeight.w800 : FontWeight.w500,
+      fontSize: strong ? 15 : 14,
+      color: AppColors.ink,
+    );
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 7),
+      decoration: strong ? const BoxDecoration(border: Border(top: BorderSide(color: AppColors.line))) : null,
+      child: Row(children: [
+        SizedBox(
+          width: 18,
+          child: Text(sign ?? '', style: const TextStyle(color: AppColors.muted, fontWeight: FontWeight.w700)),
+        ),
+        Expanded(child: Text(label, style: strong ? style : const TextStyle(color: AppColors.muted))),
+        Text(value, style: style),
+      ]),
+    );
+  }
+}
+
+/// Big result of the settlement: green when the money matches, red with the gap otherwise.
+class _DifferenceBadge extends StatelessWidget {
+  const _DifferenceBadge(this.difference);
+  final double difference;
+
+  @override
+  Widget build(BuildContext context) {
+    final ok = difference == 0;
+    final c = ok ? AppColors.success : AppColors.danger;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(color: c.withAlpha(22), borderRadius: BorderRadius.circular(14)),
+      child: Row(children: [
+        Icon(ok ? Icons.verified_rounded : Icons.warning_amber_rounded, color: c, size: 28),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Difference', style: TextStyle(color: c, fontWeight: FontWeight.w600)),
+            Text(ok ? 'Money matches' : 'Money does not match yet',
+                style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+          ]),
+        ),
+        Text(money(difference), style: TextStyle(color: c, fontSize: 20, fontWeight: FontWeight.w800)),
+      ]),
     );
   }
 }

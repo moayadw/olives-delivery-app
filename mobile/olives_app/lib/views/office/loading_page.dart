@@ -83,10 +83,12 @@ class _LoadingView extends StatelessWidget {
                       if (!p.canLoad)
                         const Padding(
                           padding: EdgeInsets.fromLTRB(16, 12, 16, 0),
-                          child: Text('View only — the warehouse counts and confirms the load, then the driver confirms.',
+                          child: Text(
+                              'View only — the warehouse counts and confirms the load, then the driver confirms.',
                               style: TextStyle(color: Colors.grey)),
                         ),
-                      SectionCard(title: 'Invoices on this trip', children: [Text(s.invoiceNos.map((n) => '#$n').join('  '))]),
+                      SectionCard(
+                          title: 'Invoices on this trip', children: [Text(s.invoiceNos.map((n) => '#$n').join('  '))]),
                       SectionCard(
                         title: p.asDriver ? 'Check the load' : 'Items to load',
                         trailing: Text(p.asDriver

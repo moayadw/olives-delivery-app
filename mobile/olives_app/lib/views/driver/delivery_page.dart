@@ -101,7 +101,8 @@ class _DeliveryView extends StatelessWidget {
               value: p.reasonId,
               decoration: const InputDecoration(labelText: 'Choose a reason'),
               items: [
-                for (final r in p.reasonsForResult) DropdownMenuItem(value: r.id, child: Text('${r.nameAr} · ${r.nameEn}')),
+                for (final r in p.reasonsForResult)
+                  DropdownMenuItem(value: r.id, child: Text('${r.nameAr} · ${r.nameEn}')),
               ],
               onChanged: p.setReason,
             ),
@@ -158,7 +159,8 @@ class _DeliveryView extends StatelessWidget {
                     ),
                   ),
                 ]),
-              OutlinedButton.icon(onPressed: p.addPhoto, icon: const Icon(Icons.photo_camera), label: const Text('Add')),
+              OutlinedButton.icon(
+                  onPressed: p.addPhoto, icon: const Icon(Icons.photo_camera), label: const Text('Add')),
             ]),
           ]),
 
@@ -187,12 +189,14 @@ class _DeliveryView extends StatelessWidget {
               ),
               if (p.method == PaymentMethod.cheque) ...[
                 const SizedBox(height: 12),
-                TextField(controller: p.chequeNoController, decoration: const InputDecoration(labelText: 'Cheque number')),
+                TextField(
+                    controller: p.chequeNoController, decoration: const InputDecoration(labelText: 'Cheque number')),
               ],
               if (p.method == PaymentMethod.transfer) ...[
                 const SizedBox(height: 12),
                 TextField(
-                    controller: p.transferRefController, decoration: const InputDecoration(labelText: 'Transfer reference')),
+                    controller: p.transferRefController,
+                    decoration: const InputDecoration(labelText: 'Transfer reference')),
               ],
             ],
           ]),

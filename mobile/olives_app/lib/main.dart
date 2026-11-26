@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import 'core/api_client.dart';
 import 'core/enums.dart';
+import 'core/theme.dart';
 import 'providers/auth_provider.dart';
 import 'repositories/repositories.dart';
 import 'services/location_service.dart';
@@ -48,11 +49,7 @@ class OlivesApp extends StatelessWidget {
     return MaterialApp(
       title: 'Olives Delivery',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorSchemeSeed: const Color(0xFF1F4E3D), // olive green
-        useMaterial3: true,
-        inputDecorationTheme: const InputDecorationTheme(border: OutlineInputBorder()),
-      ),
+      theme: AppTheme.light(), // core/theme.dart — olive brand, sand background, rounded cards
       home: const RoleRouter(),
     );
   }

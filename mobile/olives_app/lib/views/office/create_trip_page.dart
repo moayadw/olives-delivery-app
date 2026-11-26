@@ -90,8 +90,7 @@ class _CreateTripView extends StatelessWidget {
               ),
           ]),
           SectionCard(title: 'Invoices', children: [
-            for (final i in p.invoices)
-              InfoRow('#${i.erpInvoiceNo} · ${i.customerName}', '${qty(i.totalWeightKg)} kg'),
+            for (final i in p.invoices) InfoRow('#${i.erpInvoiceNo} · ${i.customerName}', '${qty(i.totalWeightKg)} kg'),
           ]),
         ]),
       ),

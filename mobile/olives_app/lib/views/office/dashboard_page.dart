@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/formatters.dart';
+import '../../core/theme.dart';
 import '../../providers/office_providers.dart';
 import '../widgets/common.dart';
 
@@ -23,55 +24,114 @@ class DashboardPage extends StatelessWidget {
           : RefreshIndicator(
               onRefresh: p.load,
               child: ListView(padding: const EdgeInsets.only(bottom: 24), children: [
-                Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Wrap(spacing: 8, runSpacing: 8, children: [
-                    _Kpi('Total invoices', '${d.totalInvoices}', Icons.receipt_long),
-                    _Kpi('Delivered', '${d.delivered} (${d.deliveredPercent}%)', Icons.check_circle, Colors.green),
-                    _Kpi('Partial', '${d.partial}', Icons.incomplete_circle, Colors.teal),
-                    _Kpi('Failed', '${d.failed}', Icons.cancel, Colors.red),
-                    _Kpi('Out for delivery', '${d.inDelivery}', Icons.local_shipping, Colors.blue),
-                    _Kpi('Waiting', '${d.pending}', Icons.hourglass_empty, Colors.grey),
-                    _Kpi('Collected today', money(d.collectedToday), Icons.payments, Colors.indigo),
-                    _Kpi('Vehicles on road', '${d.activeVehicles}', Icons.directions_car, Colors.orange),
+                // Hero: today's money + delivery progress
+                Container(
+                  margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [AppColors.olive, AppColors.oliveDark],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('Collected today', style: TextStyle(color: Colors.white.withAlpha(200))),
+                    const SizedBox(height: 4),
+                    Text(money(d.collectedToday),
+                        style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 16),
+                    Row(children: [
+                      Text('Delivered', style: TextStyle(color: Colors.white.withAlpha(200))),
+                      const Spacer(),
+                      Text('${d.delivered} of ${d.totalInvoices} · ${d.deliveredPercent}%',
+                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+                    ]),
+                    const SizedBox(height: 8),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: LinearProgressIndicator(
+                        value: (d.deliveredPercent / 100).clamp(0, 1).toDouble(),
+                        minHeight: 8,
+                        backgroundColor: Colors.white.withAlpha(50),
+                        color: Colors.white,
+                      ),
+                    ),
                   ]),
                 ),
+                // KPI grid — 2 columns
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                  child: GridView.count(
+                    crossAxisCount: 2,
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    mainAxisSpacing: 10,
+                    crossAxisSpacing: 10,
+                    childAspectRatio: 2.1,
+                    children: [
+                      StatTile(label: 'Total invoices', value: '${d.totalInvoices}', icon: Icons.receipt_long_rounded),
+                      StatTile(
+                          label: 'Out for delivery',
+                          value: '${d.inDelivery}',
+                          icon: Icons.local_shipping_rounded,
+                          color: AppColors.info),
+                      StatTile(
+                          label: 'Partially delivered',
+                          value: '${d.partial}',
+                          icon: Icons.incomplete_circle_rounded,
+                          color: Colors.teal),
+                      StatTile(
+                          label: 'Failed / returned',
+                          value: '${d.failed}',
+                          icon: Icons.cancel_rounded,
+                          color: AppColors.danger),
+                      StatTile(
+                          label: 'Waiting',
+                          value: '${d.pending}',
+                          icon: Icons.hourglass_bottom_rounded,
+                          color: Colors.blueGrey),
+                      StatTile(
+                          label: 'Vehicles on road',
+                          value: '${d.activeVehicles}',
+                          icon: Icons.directions_car_rounded,
+                          color: AppColors.amber),
+                    ],
+                  ),
+                ),
                 SectionCard(
-                  title: 'Driver performance (today)',
+                  title: 'Driver performance today',
+                  icon: Icons.emoji_events_outlined,
                   children: [
+                    if (d.drivers.isEmpty) const Text('No drivers yet.', style: TextStyle(color: AppColors.muted)),
                     for (final dr in d.drivers)
-                      InfoRow(dr.name, '${dr.trips} trips · ${dr.delivered} delivered · ${dr.failed} failed'),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        child: Row(children: [
+                          CircleAvatar(
+                            radius: 18,
+                            backgroundColor: AppColors.oliveSoft,
+                            child: Text(dr.name.isEmpty ? '?' : dr.name[0],
+                                style: const TextStyle(color: AppColors.olive, fontWeight: FontWeight.w700)),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Text(dr.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                              Text('${dr.trips} trip${dr.trips == 1 ? '' : 's'}',
+                                  style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+                            ]),
+                          ),
+                          Pill('${dr.delivered} delivered', AppColors.success),
+                          const SizedBox(width: 6),
+                          if (dr.failed > 0) Pill('${dr.failed} failed', AppColors.danger),
+                        ]),
+                      ),
                   ],
                 ),
               ]),
             ),
-    );
-  }
-}
-
-class _Kpi extends StatelessWidget {
-  const _Kpi(this.label, this.value, this.icon, [this.color]);
-  final String label;
-  final String value;
-  final IconData icon;
-  final Color? color;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = color ?? Theme.of(context).colorScheme.primary;
-    return SizedBox(
-      width: 170,
-      child: Card(
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Icon(icon, color: c),
-            const SizedBox(height: 6),
-            Text(value, style: Theme.of(context).textTheme.titleLarge?.copyWith(color: c)),
-            Text(label, style: Theme.of(context).textTheme.bodySmall),
-          ]),
-        ),
-      ),
     );
   }
 }

@@ -120,9 +120,11 @@ class _StopTile extends StatelessWidget {
       subtitle: Text('${s.customer.address}${s.checkOutAt != null ? ' · visited' : ''}'),
       trailing: canEdit
           ? Row(mainAxisSize: MainAxisSize.min, children: [
-              IconButton(icon: const Icon(Icons.arrow_upward), onPressed: index == 0 ? null : () => p.moveStop(index, -1)),
               IconButton(
-                  icon: const Icon(Icons.arrow_downward), onPressed: index == count - 1 ? null : () => p.moveStop(index, 1)),
+                  icon: const Icon(Icons.arrow_upward), onPressed: index == 0 ? null : () => p.moveStop(index, -1)),
+              IconButton(
+                  icon: const Icon(Icons.arrow_downward),
+                  onPressed: index == count - 1 ? null : () => p.moveStop(index, 1)),
             ])
           : null,
       children: [
@@ -177,7 +179,8 @@ class _Actions extends StatelessWidget {
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.all(12),
-        child: Row(children: [for (final b in buttons) Expanded(child: Padding(padding: const EdgeInsets.all(4), child: b))]),
+        child: Row(
+            children: [for (final b in buttons) Expanded(child: Padding(padding: const EdgeInsets.all(4), child: b))]),
       ),
     );
   }

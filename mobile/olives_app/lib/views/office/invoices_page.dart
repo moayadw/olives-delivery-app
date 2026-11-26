@@ -89,7 +89,11 @@ class InvoicesPage extends StatelessWidget {
                           trailing: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [Text(money(inv.totalValue)), const SizedBox(height: 4), StatusChip(inv.deliveryStatus)],
+                            children: [
+                              Text(money(inv.totalValue)),
+                              const SizedBox(height: 4),
+                              StatusChip(inv.deliveryStatus)
+                            ],
                           ),
                           onTap: selectable ? () => p.toggle(inv.id) : null,
                         );

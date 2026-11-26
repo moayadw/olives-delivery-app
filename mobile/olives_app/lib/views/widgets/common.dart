@@ -1,23 +1,39 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../core/enums.dart';
+import '../../core/theme.dart';
+import '../../providers/auth_provider.dart';
+
+/// Small rounded pill: coloured dot + label. Base of the status chips.
+class Pill extends StatelessWidget {
+  const Pill(this.label, this.color, {super.key, this.dot = true});
+  final String label;
+  final Color color;
+  final bool dot;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(color: color.withAlpha(28), borderRadius: BorderRadius.circular(20)),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        if (dot) ...[
+          Container(width: 7, height: 7, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+          const SizedBox(width: 6),
+        ],
+        Text(label, style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w700)),
+      ]),
+    );
+  }
+}
 
 class StatusChip extends StatelessWidget {
   const StatusChip(this.status, {super.key});
   final DeliveryStatus status;
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: status.color.withAlpha(30),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: status.color.withAlpha(128)),
-      ),
-      child: Text(status.labelAr, style: TextStyle(color: status.color, fontSize: 12, fontWeight: FontWeight.w600)),
-    );
-  }
+  Widget build(BuildContext context) => Pill(status.labelAr, status.color);
 }
 
 class TripStatusChip extends StatelessWidget {
@@ -27,23 +43,29 @@ class TripStatusChip extends StatelessWidget {
   static const _colors = {
     TripStatus.draft: Colors.grey,
     TripStatus.assigned: Colors.blueGrey,
-    TripStatus.loading: Colors.amber,
-    TripStatus.loaded: Colors.orange,
-    TripStatus.inProgress: Colors.blue,
+    TripStatus.loading: AppColors.amber,
+    TripStatus.loaded: Colors.deepOrange,
+    TripStatus.inProgress: AppColors.info,
     TripStatus.settling: Colors.purple,
-    TripStatus.closed: Colors.green,
+    TripStatus.closed: AppColors.success,
     TripStatus.cancelled: Colors.black54,
   };
 
+  static const _labels = {
+    TripStatus.draft: 'Draft',
+    TripStatus.assigned: 'Assigned',
+    TripStatus.loading: 'Loading',
+    TripStatus.loaded: 'Loaded',
+    TripStatus.inProgress: 'On the road',
+    TripStatus.settling: 'Settling',
+    TripStatus.closed: 'Closed',
+    TripStatus.cancelled: 'Cancelled',
+  };
+
+  static Color colorOf(TripStatus s) => _colors[s]!;
+
   @override
-  Widget build(BuildContext context) {
-    final c = _colors[status]!;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(color: c.withAlpha(30), borderRadius: BorderRadius.circular(20)),
-      child: Text(status.api, style: TextStyle(color: c, fontSize: 12, fontWeight: FontWeight.w600)),
-    );
-  }
+  Widget build(BuildContext context) => Pill(_labels[status]!, _colors[status]!);
 }
 
 /// Shows a spinner on first load, an error with Retry, or the content.
@@ -67,17 +89,12 @@ class AsyncBody extends StatelessWidget {
   Widget build(BuildContext context) {
     if (!hasData && busy) return const Center(child: CircularProgressIndicator());
     if (!hasData && error != null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Icon(Icons.error_outline, size: 40, color: Colors.red),
-            const SizedBox(height: 8),
-            Text(error!, textAlign: TextAlign.center),
-            const SizedBox(height: 12),
-            FilledButton(onPressed: onRetry, child: const Text('Retry')),
-          ]),
-        ),
+      return EmptyState(
+        icon: Icons.wifi_off_rounded,
+        title: 'Something went wrong',
+        message: error!,
+        color: AppColors.danger,
+        action: FilledButton.icon(onPressed: onRetry, icon: const Icon(Icons.refresh), label: const Text('Try again')),
       );
     }
     return Column(children: [
@@ -88,20 +105,83 @@ class AsyncBody extends StatelessWidget {
   }
 }
 
+/// Friendly empty / error screen: round icon, title, one helpful sentence, optional button.
+class EmptyState extends StatelessWidget {
+  const EmptyState({super.key, required this.icon, required this.title, this.message, this.action, this.color});
+  final IconData icon;
+  final String title;
+  final String? message;
+  final Widget? action;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = color ?? AppColors.olive;
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(32),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Container(
+            width: 88,
+            height: 88,
+            decoration: BoxDecoration(color: c.withAlpha(24), shape: BoxShape.circle),
+            child: Icon(icon, size: 40, color: c),
+          ),
+          const SizedBox(height: 16),
+          Text(title, textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleMedium),
+          if (message != null) ...[
+            const SizedBox(height: 6),
+            Text(message!, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.muted)),
+          ],
+          if (action != null) ...[const SizedBox(height: 20), action!],
+        ]),
+      ),
+    );
+  }
+}
+
 class ErrorBanner extends StatelessWidget {
-  const ErrorBanner(this.message, {super.key});
+  const ErrorBanner(this.message, {super.key, this.margin = const EdgeInsets.fromLTRB(16, 8, 16, 4)});
   final String message;
+  final EdgeInsets margin;
 
   @override
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      color: Colors.red.shade50,
+      margin: margin,
       padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.danger.withAlpha(18),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.danger.withAlpha(60)),
+      ),
       child: Row(children: [
-        const Icon(Icons.warning_amber, color: Colors.red),
-        const SizedBox(width: 8),
-        Expanded(child: Text(message, style: const TextStyle(color: Colors.red))),
+        const Icon(Icons.error_outline_rounded, color: AppColors.danger, size: 20),
+        const SizedBox(width: 10),
+        Expanded(child: Text(message, style: const TextStyle(color: AppColors.danger, fontWeight: FontWeight.w500))),
+      ]),
+    );
+  }
+}
+
+/// A coloured note (warning / info) shown above content.
+class NoticeBanner extends StatelessWidget {
+  const NoticeBanner(this.message, {super.key, this.icon = Icons.info_outline_rounded, this.color = AppColors.amber});
+  final String message;
+  final IconData icon;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: color.withAlpha(22), borderRadius: BorderRadius.circular(12)),
+      child: Row(children: [
+        Icon(icon, color: color, size: 20),
+        const SizedBox(width: 10),
+        Expanded(child: Text(message, style: TextStyle(color: color.withAlpha(240), fontWeight: FontWeight.w600))),
       ]),
     );
   }
@@ -116,35 +196,54 @@ class InfoRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = TextStyle(fontWeight: bold ? FontWeight.bold : FontWeight.normal, color: color);
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(children: [
-        Expanded(child: Text(label, style: TextStyle(color: Colors.grey.shade700))),
-        Text(value, style: style),
+        Expanded(child: Text(label, style: const TextStyle(color: AppColors.muted))),
+        const SizedBox(width: 12),
+        Flexible(
+          child: Text(
+            value,
+            textAlign: TextAlign.end,
+            style: TextStyle(
+              fontWeight: bold ? FontWeight.w700 : FontWeight.w500,
+              fontSize: bold ? 15 : 14,
+              color: color ?? AppColors.ink,
+            ),
+          ),
+        ),
       ]),
     );
   }
 }
 
+/// White rounded card with a title row (optional icon + trailing widget).
 class SectionCard extends StatelessWidget {
-  const SectionCard({super.key, required this.title, required this.children, this.trailing});
+  const SectionCard({super.key, required this.title, required this.children, this.trailing, this.icon});
   final String title;
   final List<Widget> children;
   final Widget? trailing;
+  final IconData? icon;
 
   @override
   Widget build(BuildContext context) {
     return Card(
-      margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
+            if (icon != null) ...[
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(color: AppColors.oliveSoft, borderRadius: BorderRadius.circular(8)),
+                child: Icon(icon, size: 18, color: AppColors.olive),
+              ),
+              const SizedBox(width: 10),
+            ],
             Expanded(child: Text(title, style: Theme.of(context).textTheme.titleMedium)),
             if (trailing != null) trailing!,
           ]),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           ...children,
         ]),
       ),
@@ -152,9 +251,70 @@ class SectionCard extends StatelessWidget {
   }
 }
 
+/// KPI tile: icon in a tinted square, big value, small label.
+class StatTile extends StatelessWidget {
+  const StatTile(
+      {super.key, required this.label, required this.value, required this.icon, this.color = AppColors.olive});
+  final String label;
+  final String value;
+  final IconData icon;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    // Compact: icon left, value + label right — fits any grid cell or row without overflowing.
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.line),
+      ),
+      child: Row(children: [
+        Container(
+          padding: const EdgeInsets.all(9),
+          decoration: BoxDecoration(color: color.withAlpha(26), borderRadius: BorderRadius.circular(12)),
+          child: Icon(icon, size: 22, color: color),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child:
+                  Text(value, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.ink)),
+            ),
+            Text(label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+          ]),
+        ),
+      ]),
+    );
+  }
+}
+
+/// Icon + text pair used inside list cards (e.g. "🚚 10-12345").
+class MetaItem extends StatelessWidget {
+  const MetaItem(this.icon, this.text, {super.key});
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      Icon(icon, size: 15, color: AppColors.muted),
+      const SizedBox(width: 4),
+      Text(text, style: const TextStyle(fontSize: 13, color: AppColors.muted)),
+    ]);
+  }
+}
+
 void showSnack(BuildContext context, String message, {bool error = false}) {
   ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(content: Text(message), backgroundColor: error ? Colors.red : null),
+    SnackBar(content: Text(message), backgroundColor: error ? AppColors.danger : null),
   );
 }
 
@@ -165,10 +325,63 @@ Future<bool> confirmDialog(BuildContext context, String title, String message) a
       title: Text(title),
       content: Text(message),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('No')),
-        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Yes')),
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Yes, continue')),
       ],
     ),
   );
   return r ?? false;
+}
+
+/// App-bar avatar with the user's initials; opens a menu with name, role and Sign out.
+class UserMenu extends StatelessWidget {
+  const UserMenu({super.key, required this.name, required this.role, this.onSignOut});
+  final String name;
+  final String role;
+
+  /// Optional: runs instead of the default sign-out (e.g. the driver confirms unsent deliveries first).
+  final Future<void> Function()? onSignOut;
+
+  String get _initials => name.trim().split(RegExp(r'\s+')).take(2).map((w) => w[0].toUpperCase()).join();
+
+  @override
+  Widget build(BuildContext context) {
+    return PopupMenuButton<String>(
+      tooltip: 'Account',
+      position: PopupMenuPosition.under,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      color: Colors.white,
+      onSelected: (_) async {
+        if (onSignOut != null) {
+          await onSignOut!();
+        } else {
+          await context.read<AuthProvider>().logout();
+        }
+      },
+      itemBuilder: (_) => [
+        PopupMenuItem<String>(
+          enabled: false,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(name, style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.ink)),
+            const SizedBox(height: 2),
+            Pill(role, AppColors.olive, dot: false),
+          ]),
+        ),
+        const PopupMenuDivider(),
+        const PopupMenuItem<String>(
+          value: 'logout',
+          child: Row(children: [
+            Icon(Icons.logout_rounded, size: 20, color: AppColors.danger),
+            SizedBox(width: 10),
+            Text('Sign out', style: TextStyle(color: AppColors.danger, fontWeight: FontWeight.w600)),
+          ]),
+        ),
+      ],
+      child: CircleAvatar(
+        radius: 18,
+        backgroundColor: AppColors.olive,
+        child: Text(_initials, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700)),
+      ),
+    );
+  }
 }

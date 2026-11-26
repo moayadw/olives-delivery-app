@@ -129,17 +129,17 @@ class _StopCard extends StatelessWidget {
                   : queued.contains(inv.invoiceId)
                       ? const Chip(avatar: Icon(Icons.cloud_off, size: 16), label: Text('Saved · not synced'))
                       : FilledButton.tonal(
-                      onPressed: !inProgress || stop.checkInAt == null
-                          ? null
-                          : () async {
-                              await Navigator.push(
-                                context,
-                                MaterialPageRoute(builder: (_) => DeliveryPage(invoice: inv, customerName: c.name)),
-                              );
-                              await p.load();
-                            },
-                      child: const Text('Deliver'),
-                    ),
+                          onPressed: !inProgress || stop.checkInAt == null
+                              ? null
+                              : () async {
+                                  await Navigator.push(
+                                    context,
+                                    MaterialPageRoute(builder: (_) => DeliveryPage(invoice: inv, customerName: c.name)),
+                                  );
+                                  await p.load();
+                                },
+                          child: const Text('Deliver'),
+                        ),
             ),
           if (inProgress && !stop.isDone)
             Align(

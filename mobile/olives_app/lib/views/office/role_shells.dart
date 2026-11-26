@@ -6,6 +6,7 @@ import '../../core/enums.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/office_providers.dart';
 import '../../repositories/repositories.dart';
+import '../widgets/common.dart';
 import 'collections_page.dart';
 import 'dashboard_page.dart';
 import 'erp_log_page.dart';
@@ -184,14 +185,7 @@ class _RoleScaffold extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         title: Text(tabs[nav.index].label),
-        actions: [
-          Center(child: Text('${user.fullName} · ${user.role.api}', style: const TextStyle(fontSize: 12))),
-          IconButton(
-            tooltip: 'Sign out',
-            icon: const Icon(Icons.logout),
-            onPressed: () => context.read<AuthProvider>().logout(),
-          ),
-        ],
+        actions: [UserMenu(name: user.fullName, role: user.role.api), const SizedBox(width: 8)],
       ),
       body: IndexedStack(index: nav.index, children: [for (final t in tabs) t.page]),
       bottomNavigationBar: NavigationBar(
