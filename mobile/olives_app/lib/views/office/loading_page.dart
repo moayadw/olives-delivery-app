@@ -3,12 +3,14 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/formatters.dart';
+import '../../core/theme.dart';
 import '../../models/models.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/driver_providers.dart';
 import '../../providers/office_providers.dart';
 import '../../repositories/repositories.dart';
 import '../widgets/common.dart';
+import '../widgets/motion.dart';
 
 /// Section 08 — combined loading sheet. Used by the warehouse (Back Office) and the driver.
 /// Both must confirm; barcode scanning is optional.
@@ -44,6 +46,7 @@ class _LoadingView extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
+        flexibleSpace: const BrandHeader(),
         title: Text(s == null ? 'Loading sheet' : 'Loading · ${s.tripNo}'),
         actions: [
           if (s != null && canAct)
@@ -91,28 +94,65 @@ class _LoadingView extends StatelessWidget {
                           title: 'Invoices on this trip', children: [Text(s.invoiceNos.map((n) => '#$n').join('  '))]),
                       SectionCard(
                         title: p.asDriver ? 'Check the load' : 'Items to load',
-                        trailing: Text(p.asDriver
-                            ? '${p.checkedCount} / ${s.lines.length} checked'
-                            : '${qty(s.totalLoaded)} / ${qty(s.totalRequired)}'),
+                        trailing: SwapIn(
+                          child: Text(
+                            p.asDriver
+                                ? '${p.checkedCount} / ${s.lines.length} checked'
+                                : '${qty(s.totalLoaded)} / ${qty(s.totalRequired)}',
+                            key: ValueKey(p.asDriver ? p.checkedCount : s.totalLoaded),
+                            style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.olive),
+                          ),
+                        ),
                         children: [
-                          for (final l in s.lines)
-                            ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              leading: Icon(
-                                p.isChecked(l) ? Icons.check_circle : Icons.radio_button_unchecked,
-                                color: p.isChecked(l) ? Colors.green : Colors.grey,
+                          // Overall progress fills as items are ticked / loaded.
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: AnimatedBar(
+                              value: p.asDriver
+                                  ? (s.lines.isEmpty ? 0 : p.checkedCount / s.lines.length)
+                                  : (s.totalRequired == 0 ? 0 : s.totalLoaded / s.totalRequired).toDouble(),
+                              color: AppColors.success,
+                              background: AppColors.line,
+                              height: 6,
+                            ),
+                          ),
+                          for (final (i, l) in s.lines.indexed)
+                            FadeSlideIn(
+                              key: ValueKey(l.itemId),
+                              index: i,
+                              child: AnimatedContainer(
+                                duration: Motion.medium,
+                                curve: Motion.curve,
+                                margin: const EdgeInsets.symmetric(vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: p.isChecked(l) ? AppColors.success.withAlpha(20) : Colors.transparent,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: ListTile(
+                                  contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                  // Tick pops in when an item is checked (tap or scan).
+                                  leading: SwapIn(
+                                    child: Icon(
+                                      p.isChecked(l) ? Icons.check_circle_rounded : Icons.radio_button_unchecked,
+                                      key: ValueKey(p.isChecked(l)),
+                                      size: 28,
+                                      color: p.isChecked(l) ? AppColors.success : Colors.grey,
+                                    ),
+                                  ),
+                                  title: Text(l.itemName),
+                                  subtitle: Text('${l.unit}${l.barcode == null ? '' : ' · ${l.barcode}'}'),
+                                  // Driver sees what the warehouse loaded vs required.
+                                  trailing: Text('${qty(l.qtyLoaded)} / ${qty(l.qtyRequired)}',
+                                      style: const TextStyle(fontWeight: FontWeight.bold)),
+                                  // Tap without scanning: warehouse marks it fully loaded; driver ticks it as counted.
+                                  onTap: !canAct
+                                      ? null
+                                      : p.asDriver
+                                          ? () => p.toggleCheck(l.itemId)
+                                          : () => p.setQty(l.itemId, l.qtyRequired),
+                                ),
                               ),
-                              title: Text(l.itemName),
-                              subtitle: Text('${l.unit}${l.barcode == null ? '' : ' · ${l.barcode}'}'),
-                              // Driver sees what the warehouse loaded vs required.
-                              trailing: Text('${qty(l.qtyLoaded)} / ${qty(l.qtyRequired)}',
-                                  style: const TextStyle(fontWeight: FontWeight.bold)),
-                              // Tap without scanning: warehouse marks it fully loaded; driver ticks it as counted.
-                              onTap: !canAct
-                                  ? null
-                                  : p.asDriver
-                                      ? () => p.toggleCheck(l.itemId)
-                                      : () => p.setQty(l.itemId, l.qtyRequired),
                             ),
                           if (canAct)
                             Text(
@@ -175,6 +215,7 @@ class _ScanView extends StatelessWidget {
     final s = loading.sheet;
     return Scaffold(
       appBar: AppBar(
+        flexibleSpace: const BrandHeader(),
         title: Text(s == null
             ? 'Scan'
             : loading.asDriver

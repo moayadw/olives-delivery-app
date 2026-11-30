@@ -15,15 +15,44 @@ import 'base.dart';
 const _uuid = Uuid();
 
 // ---------------- My trips ----------------
-class DriverTripsProvider extends ChangeNotifier with AsyncState {
-  DriverTripsProvider(this._repo);
+/// Also checks every 30 s for newly assigned trips (incl. redeliveries) and raises [alert].
+class DriverTripsProvider extends ChangeNotifier with AsyncState, NewItemsWatch {
+  DriverTripsProvider(this._repo) {
+    watch(_poll);
+  }
   final DriverRepository _repo;
 
   List<TripSummary> trips = [];
 
   List<TripSummary> get active => trips.where((t) => t.status != TripStatus.closed).toList();
 
-  Future<void> load() => run(() async => trips = await _repo.myTrips());
+  Future<void> load() => run(() async {
+        trips = await _repo.myTrips();
+        _noteNew();
+      });
+
+  /// Quiet refresh: no spinner, errors ignored (the next tick tries again).
+  Future<void> _poll() async {
+    if (busy) return;
+    try {
+      trips = await _repo.myTrips();
+      _noteNew();
+      safeNotify();
+    } catch (_) {}
+  }
+
+  void _noteNew() => noteIds<TripSummary>(
+      active,
+      (t) => t.id,
+      (f) => f.length == 1
+          ? 'New trip ${f.first.tripNo} — go to ${f.first.warehouse} to load it.'
+          : '${f.length} new trips — go to the warehouse to load them.');
+
+  @override
+  void dispose() {
+    stopWatching();
+    super.dispose();
+  }
 }
 
 // ---------------- One trip: start, stops, check-in/out, end ----------------
@@ -54,8 +83,15 @@ class DriverTripProvider extends ChangeNotifier with AsyncState {
 
   Future<void> checkIn(TripStop stop) async {
     final ok = await run(() async {
-      final p = await LocationService.current();
-      await _repo.checkIn(stop.id, p.latitude, p.longitude);
+      // Send GPS if we can get it quickly; check-in still works without it
+      // (the server decides whether distance is enforced — Delivery:EnforceCheckInRadius).
+      double? lat, lng;
+      try {
+        final p = await LocationService.current().timeout(const Duration(seconds: 8));
+        lat = p.latitude;
+        lng = p.longitude;
+      } catch (_) {}
+      await _repo.checkIn(stop.id, lat, lng);
     });
     if (ok) await load();
   }
@@ -86,7 +122,7 @@ class DeliveryFormProvider extends ChangeNotifier with AsyncState {
     for (final l in invoice.lines) {
       deliveredControllers[l.id] = TextEditingController(text: _fmt(l.qtyRemaining));
     }
-    amountController.text = invoice.totalValue.toStringAsFixed(3);
+    amountController.text = deliveredValue.toStringAsFixed(3); // a redelivery only charges the resent items
     for (final c in deliveredControllers.values) {
       c.addListener(_recalcAmount);
     }

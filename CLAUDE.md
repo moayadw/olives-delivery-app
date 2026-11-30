@@ -52,6 +52,8 @@ ERP issues invoice → Olives imports it (Pending) → dispatcher puts it on a t
 - Trip can't close before every invoice, return and amount is handled.
 - Every attempt and status change is kept (`DeliveryStatusHistory`, `AuditLogs`) — never overwrite history.
 - GPS check-in must be within `Delivery:AllowedCheckInRadiusMeters` (default 300 m).
+  ⚠ Currently OFF for testing: `Delivery:EnforceCheckInRadius = false` in appsettings.json — check-in always succeeds
+  (GPS + distance are still saved when the phone sends them; the app checks in even without a GPS fix). Set to `true` to enforce again.
 - Multi-company: queries are scoped by `CompanyId` from the JWT.
 
 ## Repository layout
@@ -78,7 +80,7 @@ olives/
 │       │   ├── DeliveryService.cs    driver: my trips, start, check-in/out, record delivery, POD upload, collections, end trip, GPS
 │       │   ├── SettlementService.cs  build/get, confirm returns, confirm money, close
 │       │   ├── AuthAndDashboard.cs   JWT login; dashboard KPIs + live positions
-│       │   └── Erp/                  IErpClient, MockErpClient (fake ERP data), ErpSyncService (BackgroundService)
+│       │   └── Erp/                  IErpClient, MockErpClient (fake ERP data: invoices 101–104 + 5 NEW random invoices on every import, for testing), ErpSyncService (BackgroundService)
 │       └── Controllers/Controllers.cs  thin controllers, [Authorize(Roles=…)]
 └── mobile/olives_app/        ONE Flutter app for all roles
     ├── pubspec.yaml          provider, http, shared_preferences, intl, uuid, geolocator, url_launcher, image_picker, signature, mobile_scanner
@@ -95,7 +97,8 @@ olives/
             │             invoices, create_trip, trips (TripsPage + TripQueueTab), trip_detail, loading_page (+ScanPage, shared with driver),
             │             settlement (returnsOnly mode for warehouse), dashboard, live_map, collections, erp_log
             ├── driver/   driver_home, driver_trip (stops, check-in/out, start/end), delivery_page (result, qty, reason, POD, payment)
-            └── widgets/common.dart   StatusChip, TripStatusChip, AsyncBody, ErrorBanner, InfoRow, SectionCard, showSnack, confirmDialog
+            └── widgets/  common.dart (StatusChip, TripStatusChip, AsyncBody, ErrorBanner, InfoRow, SectionCard, StatTile, UserMenu, showSnack, confirmDialog)
+                          motion.dart (FadeSlideIn, PopIn, CountUp, AnimatedBar, SwapIn, DecorCircles, SmoothPageTransitionsBuilder)
 ```
 
 ## Per-role screens (Flutter)
@@ -118,6 +121,15 @@ as getters on `UserRole` in `core/enums.dart` (`canPlan`, `canLoad`, `canConfirm
 never compare roles directly. If you change a backend role attribute, change the getter too.
 
 - Live map is a list of the latest driver positions (refreshes every 30 s, opens Google Maps) — the in-app map is Phase 4.
+- Invoice list items carry `activeTripNo`: a Rescheduled invoice stays on its trip until that trip is closed, so the
+  app only lets you select invoices with no active trip (`InvoicesProvider.canSelect`).
+- Redelivery ("Send missing items"): `POST /api/invoices/{id}/redeliver` on a PartiallyDelivered invoice whose trip is
+  Closed moves chosen returned qty back to remaining (`QtyReturned -= qty`) and sets it Rescheduled. Everything
+  downstream works on **remaining** quantities: trip totals (`Mapping.Remaining`), loading sheet, driver lines/amount,
+  and settlement `LoadedValue = trip.TotalValue`. Never use the full invoice total for what is on a truck.
+- New-trip alerts are in-app only (no push yet): `NewItemsWatch` mixin (`providers/base.dart`) polls every 30 s and
+  shows `NewAlertBanner` + sound/vibration. Used by `DriverTripsProvider` and `TripsProvider(alertFor: …)`
+  (warehouse "To load", accountant "To settle"). Real push (Firebase) would need a Firebase project.
 - Work-queue tabs (`TripQueueTab`) each own a `TripsProvider` with a status filter, so one shell can have several trip lists.
 - Collections loads one settlement per closed trip (fine per day; a summary endpoint would be better at scale).
 
@@ -134,6 +146,12 @@ never compare roles directly. If you change a backend role attribute, change the
 - Enum string values must match the backend exactly (`DeliveryStatus.api`).
 - Driver write actions (delivery, POD, payment) go through `OfflineQueue.submit(DeliveryPackage)`.
 - Show/hide action buttons with the `UserRole.can…` permission getters (see "Per-role screens").
+- Colours/shapes come from `core/theme.dart` (`AppColors`, `AppTheme.light()`). Animations come from
+  `views/widgets/motion.dart` — implicit animations only (`TweenAnimationBuilder`, `AnimatedFoo`, `AnimatedSwitcher`),
+  so no controllers and no StatefulWidget. Lists: wrap items in `FadeSlideIn(key: ValueKey(id), index: i)`.
+  Page transitions are set once in the theme (`SmoothPageTransitionsBuilder`).
+- Every `AppBar` gets `flexibleSpace: const BrandHeader()` (green gradient band, white text — see `common.dart`);
+  anything coloured placed in AppBar actions needs a white backing to stay readable.
 
 ### Backend
 - Business rules go in **Services**, never in controllers. Controllers stay one-liners with role attributes.

@@ -36,6 +36,10 @@ public class InvoicesController(InvoiceService invoices) : ControllerBase
 
     [HttpPost("{id:int}/cancel"), Authorize(Roles = Roles.Planning)]
     public Task Cancel(int id, [FromQuery] string reason) => invoices.CancelAsync(id, reason);
+
+    /// <summary>Partially delivered → send (some of) the returned goods again on a new trip.</summary>
+    [HttpPost("{id:int}/redeliver"), Authorize(Roles = Roles.Planning)]
+    public Task Redeliver(int id, RedeliverRequest req) => invoices.RedeliverAsync(id, req);
 }
 
 [ApiController, Route("api/trips"), Authorize(Roles = Roles.Office)]

@@ -91,6 +91,12 @@ public class DeliveryOptions
 {
     /// <summary>Allowed distance between the driver and the customer at check-in (section 19).</summary>
     public double AllowedCheckInRadiusMeters { get; set; } = 300;
+
+    /// <summary>
+    /// When false, check-in is never refused for distance (GPS is still saved with the distance, if the phone sends it).
+    /// Turned off for now in appsettings.json while testing; set to true to enforce the §19 radius rule again.
+    /// </summary>
+    public bool EnforceCheckInRadius { get; set; } = true;
     public string ProofStoragePath { get; set; } = "Storage/proofs";
     public int ErpSyncIntervalSeconds { get; set; } = 60;
     public int ErpMaxRetries { get; set; } = 5;

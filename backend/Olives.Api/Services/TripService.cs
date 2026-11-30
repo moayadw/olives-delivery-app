@@ -236,12 +236,15 @@ public class TripService(OlivesDbContext db, StatusService status, CurrentUser m
     public async Task RecalculateAsync(int tripId)
     {
         var trip = await db.Trips.FindAsync(tripId) ?? throw new NotFoundException("Trip");
-        var invoices = await db.TripInvoices.Where(t => t.TripId == tripId && t.IsActive).Select(t => t.Invoice!).ToListAsync();
+        var invoices = await db.Invoices.Include(i => i.Lines)
+            .Where(i => db.TripInvoices.Any(t => t.TripId == tripId && t.IsActive && t.InvoiceId == i.Id))
+            .ToListAsync();
         trip.InvoiceCount = invoices.Count;
         trip.CustomerCount = invoices.Select(i => i.CustomerId).Distinct().Count();
-        trip.TotalWeightKg = invoices.Sum(i => i.TotalWeightKg);
-        trip.TotalVolumeM3 = invoices.Sum(i => i.TotalVolumeM3);
-        trip.TotalValue = invoices.Sum(i => i.TotalValue);
+        // Only what is still to deliver (a redelivered invoice carries just its returned items).
+        trip.TotalWeightKg = invoices.Sum(i => Mapping.Remaining(i, i.TotalWeightKg, l => l.WeightKg));
+        trip.TotalVolumeM3 = invoices.Sum(i => Mapping.Remaining(i, i.TotalVolumeM3, l => l.VolumeM3));
+        trip.TotalValue = invoices.Sum(i => Mapping.Remaining(i, i.TotalValue, l => Mapping.ValueOf(l, l.QtyOrdered)));
     }
 
     private async Task<List<string>> WarningsAsync(int tripId)

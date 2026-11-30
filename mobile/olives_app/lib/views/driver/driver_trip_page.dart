@@ -39,8 +39,19 @@ class _DriverTripView extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
+        flexibleSpace: const BrandHeader(),
         title: Text(d?.trip.tripNo ?? 'Trip'),
-        actions: [if (status != null) Padding(padding: const EdgeInsets.all(12), child: TripStatusChip(status))],
+        actions: [
+          if (status != null)
+            Padding(
+              padding: const EdgeInsets.all(12),
+              // White backing so the coloured chip stays readable on the green header.
+              child: DecoratedBox(
+                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
+                child: TripStatusChip(status),
+              ),
+            ),
+        ],
       ),
       body: AsyncBody(
         busy: p.busy,
@@ -122,7 +133,7 @@ class _StopCard extends StatelessWidget {
             ListTile(
               dense: true,
               contentPadding: EdgeInsets.zero,
-              title: Text('#${inv.erpInvoiceNo} · ${money(inv.totalValue)}'),
+              title: Text('#${inv.erpInvoiceNo} · ${money(inv.isDone ? inv.totalValue : inv.valueToDeliver)}'),
               subtitle: Text(inv.paymentType.labelAr),
               trailing: inv.isDone
                   ? StatusChip(inv.deliveryStatus)

@@ -36,6 +36,7 @@ class _TripDetailView extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
+        flexibleSpace: const BrandHeader(),
         title: Text(t?.tripNo ?? 'Trip'),
         actions: [
           if (p.editable && role.canPlan)

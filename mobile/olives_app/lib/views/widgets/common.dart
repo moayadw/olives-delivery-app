@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../core/enums.dart';
 import '../../core/theme.dart';
 import '../../providers/auth_provider.dart';
+import 'motion.dart';
 
 /// Small rounded pill: coloured dot + label. Base of the status chips.
 class Pill extends StatelessWidget {
@@ -14,7 +15,9 @@ class Pill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return AnimatedContainer(
+      duration: Motion.medium,
+      curve: Motion.curve,
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(color: color.withAlpha(28), borderRadius: BorderRadius.circular(20)),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -26,6 +29,21 @@ class Pill extends StatelessWidget {
       ]),
     );
   }
+}
+
+/// Dark-green gradient with soft circles behind every AppBar — same look as the sign-in header.
+/// Use as `AppBar(flexibleSpace: const BrandHeader(), ...)`.
+class BrandHeader extends StatelessWidget {
+  const BrandHeader({super.key});
+
+  @override
+  Widget build(BuildContext context) => const ClipRRect(
+        borderRadius: BorderRadius.vertical(bottom: Radius.circular(24)),
+        child: DecoratedBox(
+          decoration: BoxDecoration(gradient: AppColors.headerGradient),
+          child: DecorCircles(),
+        ),
+      );
 }
 
 class StatusChip extends StatelessWidget {
@@ -87,21 +105,34 @@ class AsyncBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!hasData && busy) return const Center(child: CircularProgressIndicator());
-    if (!hasData && error != null) {
-      return EmptyState(
+    // Cross-fade between loading → error → content; banners slide open/closed with AnimatedSize.
+    final Widget body;
+    if (!hasData && busy) {
+      body = const Center(key: ValueKey('loading'), child: CircularProgressIndicator(strokeWidth: 3));
+    } else if (!hasData && error != null) {
+      body = EmptyState(
+        key: const ValueKey('error'),
         icon: Icons.wifi_off_rounded,
         title: 'Something went wrong',
         message: error!,
         color: AppColors.danger,
         action: FilledButton.icon(onPressed: onRetry, icon: const Icon(Icons.refresh), label: const Text('Try again')),
       );
+    } else {
+      body = Column(key: const ValueKey('content'), children: [
+        AnimatedSize(
+          duration: Motion.fast,
+          child: busy ? const LinearProgressIndicator(minHeight: 2) : const SizedBox(width: double.infinity),
+        ),
+        AnimatedSize(
+          duration: Motion.medium,
+          curve: Motion.curve,
+          child: error != null ? ErrorBanner(error!) : const SizedBox(width: double.infinity),
+        ),
+        Expanded(child: child),
+      ]);
     }
-    return Column(children: [
-      if (busy) const LinearProgressIndicator(minHeight: 2),
-      if (error != null) ErrorBanner(error!),
-      Expanded(child: child),
-    ]);
+    return AnimatedSwitcher(duration: Motion.medium, switchInCurve: Motion.curve, child: body);
   }
 }
 
@@ -121,19 +152,30 @@ class EmptyState extends StatelessWidget {
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(32),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Container(
-            width: 88,
-            height: 88,
-            decoration: BoxDecoration(color: c.withAlpha(24), shape: BoxShape.circle),
-            child: Icon(icon, size: 40, color: c),
+          PopIn(
+            child: Container(
+              width: 96,
+              height: 96,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(colors: [c.withAlpha(40), c.withAlpha(12)]),
+              ),
+              child: Icon(icon, size: 44, color: c),
+            ),
           ),
-          const SizedBox(height: 16),
-          Text(title, textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 18),
+          FadeSlideIn(
+            index: 2,
+            child: Text(title, textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleMedium),
+          ),
           if (message != null) ...[
             const SizedBox(height: 6),
-            Text(message!, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.muted)),
+            FadeSlideIn(
+              index: 3,
+              child: Text(message!, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.muted)),
+            ),
           ],
-          if (action != null) ...[const SizedBox(height: 20), action!],
+          if (action != null) ...[const SizedBox(height: 20), FadeSlideIn(index: 4, child: action!)],
         ]),
       ),
     );
@@ -260,6 +302,8 @@ class StatTile extends StatelessWidget {
   final IconData icon;
   final Color color;
 
+  static const _valueStyle = TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.ink);
+
   @override
   Widget build(BuildContext context) {
     // Compact: icon left, value + label right — fits any grid cell or row without overflowing.
@@ -267,13 +311,21 @@ class StatTile extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.line),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.line.withAlpha(140)),
+        boxShadow: [BoxShadow(color: AppColors.oliveDark.withAlpha(16), blurRadius: 12, offset: const Offset(0, 4))],
       ),
       child: Row(children: [
         Container(
           padding: const EdgeInsets.all(9),
-          decoration: BoxDecoration(color: color.withAlpha(26), borderRadius: BorderRadius.circular(12)),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            gradient: LinearGradient(
+              colors: [color.withAlpha(40), color.withAlpha(16)],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+          ),
           child: Icon(icon, size: 22, color: color),
         ),
         const SizedBox(width: 12),
@@ -282,8 +334,10 @@ class StatTile extends StatelessWidget {
             FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
-              child:
-                  Text(value, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.ink)),
+              // Whole numbers count up from 0; anything else (money, text) is shown as is.
+              child: int.tryParse(value) != null
+                  ? CountUp(value: int.parse(value).toDouble(), format: (v) => '${v.round()}', style: _valueStyle)
+                  : Text(value, style: _valueStyle),
             ),
             Text(label,
                 maxLines: 1,
@@ -319,9 +373,21 @@ void showSnack(BuildContext context, String message, {bool error = false}) {
 }
 
 Future<bool> confirmDialog(BuildContext context, String title, String message) async {
-  final r = await showDialog<bool>(
+  final r = await showGeneralDialog<bool>(
     context: context,
-    builder: (ctx) => AlertDialog(
+    barrierDismissible: true,
+    barrierLabel: 'Dismiss',
+    barrierColor: Colors.black45,
+    transitionDuration: Motion.medium,
+    // Dialog pops in: fade + slight zoom.
+    transitionBuilder: (_, a, __, child) {
+      final c = CurvedAnimation(parent: a, curve: Curves.easeOutBack, reverseCurve: Curves.easeIn);
+      return FadeTransition(
+        opacity: a,
+        child: ScaleTransition(scale: Tween(begin: 0.9, end: 1.0).animate(c), child: child),
+      );
+    },
+    pageBuilder: (ctx, _, __) => AlertDialog(
       title: Text(title),
       content: Text(message),
       actions: [
@@ -377,11 +443,62 @@ class UserMenu extends StatelessWidget {
           ]),
         ),
       ],
-      child: CircleAvatar(
-        radius: 18,
-        backgroundColor: AppColors.olive,
+      child: Container(
+        width: 38,
+        height: 38,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: const LinearGradient(colors: [AppColors.olive, AppColors.oliveDark]),
+          border: Border.all(color: Colors.white.withAlpha(200), width: 2),
+          boxShadow: [BoxShadow(color: Colors.black.withAlpha(40), blurRadius: 8, offset: const Offset(0, 3))],
+        ),
         child: Text(_initials, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700)),
       ),
+    );
+  }
+}
+
+/// Green "new trip" banner (from NewItemsWatch). Slides open, pops in, closes with ✕.
+class NewAlertBanner extends StatelessWidget {
+  const NewAlertBanner({super.key, required this.message, required this.onClose});
+  final String? message;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedSize(
+      duration: Motion.medium,
+      curve: Motion.curve,
+      child: message == null
+          ? const SizedBox(width: double.infinity)
+          : PopIn(
+              key: ValueKey(message),
+              child: Container(
+                margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                padding: const EdgeInsets.fromLTRB(14, 10, 4, 10),
+                decoration: BoxDecoration(
+                  gradient: AppColors.headerGradient,
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: [
+                    BoxShadow(color: AppColors.olive.withAlpha(70), blurRadius: 14, offset: const Offset(0, 5)),
+                  ],
+                ),
+                child: Row(children: [
+                  const Icon(Icons.notifications_active_rounded, color: Colors.white),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(message!,
+                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, height: 1.3)),
+                  ),
+                  IconButton(
+                    tooltip: 'Dismiss',
+                    onPressed: onClose,
+                    icon: const Icon(Icons.close_rounded, color: Colors.white70),
+                  ),
+                ]),
+              ),
+            ),
     );
   }
 }

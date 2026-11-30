@@ -45,11 +45,17 @@ public class DeliveryService(
     {
         var stop = await MyStopAsync(stopId);
         var customer = await db.Customers.FindAsync(stop.CustomerId);
-        if (customer?.Latitude is not null && customer.Longitude is not null)
+        var enforce = options.Value.EnforceCheckInRadius;
+        if (req.Latitude is null || req.Longitude is null)
         {
-            var distance = Geo.DistanceMeters(req.Latitude, req.Longitude, customer.Latitude.Value, customer.Longitude.Value);
+            if (enforce) throw new BusinessException("Your location is required to check in. Turn on GPS and try again.");
+        }
+        else if (customer?.Latitude is not null && customer.Longitude is not null)
+        {
+            // Distance is always recorded (useful for the office); it only blocks check-in when the rule is on.
+            var distance = Geo.DistanceMeters(req.Latitude.Value, req.Longitude.Value, customer.Latitude.Value, customer.Longitude.Value);
             stop.CheckInDistanceMeters = distance;
-            if (distance > options.Value.AllowedCheckInRadiusMeters)
+            if (enforce && distance > options.Value.AllowedCheckInRadiusMeters)
                 throw new BusinessException(
                     $"You are {distance:0} m away from the customer. Allowed: {options.Value.AllowedCheckInRadiusMeters:0} m.", 409);
         }

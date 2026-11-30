@@ -49,7 +49,7 @@ public class SettlementService(OlivesDbContext db, StatusService status, Current
             if (invoiceByLine[il.Id].PaymentType == PaymentMethod.Credit) credit += value;
         }
 
-        s.LoadedValue = invoices.Sum(i => i.TotalValue);
+        s.LoadedValue = trip.TotalValue;   // what went on the truck (a redelivery carries only part of its invoice)
         s.DeliveredValue = Math.Round(delivered, 3);
         s.ReturnedValue = s.LoadedValue - s.DeliveredValue;
         s.CreditSales = Math.Round(credit, 3);

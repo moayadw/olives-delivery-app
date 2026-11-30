@@ -23,7 +23,8 @@ public class LoadingService(OlivesDbContext db, StatusService status, CurrentUse
 
         var loading = new LoadingHeader { TripId = tripId };
         // Sum every item across all invoices (e.g. orange juice 20 + 15 + 10 = 45)
-        foreach (var g in links.SelectMany(l => l.Invoice!.Lines).GroupBy(l => l.ItemId))
+        // Only what is still to deliver: a redelivered invoice brings just its resent items.
+        foreach (var g in links.SelectMany(l => l.Invoice!.Lines).Where(l => l.QtyRemaining > 0).GroupBy(l => l.ItemId))
             loading.Lines.Add(new LoadingLine { ItemId = g.Key, QtyRequired = g.Sum(l => l.QtyRemaining) });
         db.Loadings.Add(loading);
 

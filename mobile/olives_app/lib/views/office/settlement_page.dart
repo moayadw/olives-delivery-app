@@ -36,7 +36,7 @@ class _SettlementView extends StatelessWidget {
     final s = p.data;
 
     return Scaffold(
-      appBar: AppBar(title: Text(s == null ? 'Settlement' : '${returnsOnly ? 'Returns' : 'Settlement'} · ${s.tripNo}')),
+      appBar: AppBar(flexibleSpace: const BrandHeader(), title: Text(s == null ? 'Settlement' : '${returnsOnly ? 'Returns' : 'Settlement'} · ${s.tripNo}')),
       body: AsyncBody(
         busy: p.busy,
         error: p.error,

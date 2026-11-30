@@ -51,7 +51,14 @@ class FailureReason {
 }
 
 class Customer {
-  Customer({required this.id, required this.name, required this.phone, required this.address, this.lat, this.lng, this.zone});
+  Customer(
+      {required this.id,
+      required this.name,
+      required this.phone,
+      required this.address,
+      this.lat,
+      this.lng,
+      this.zone});
   final int id;
   final String name;
   final String phone;
@@ -85,6 +92,7 @@ class InvoiceSummary {
     required this.warehouse,
     required this.deliveryStatus,
     required this.paymentStatus,
+    this.activeTripNo,
   });
 
   final int id;
@@ -100,6 +108,9 @@ class InvoiceSummary {
   final DeliveryStatus deliveryStatus;
   final PaymentStatus paymentStatus;
 
+  /// Trip the invoice is on right now (null = free to plan). A rescheduled invoice stays on its trip until it closes.
+  final String? activeTripNo;
+
   factory InvoiceSummary.fromJson(Map<String, dynamic> j) => InvoiceSummary(
         id: j['id'],
         erpInvoiceNo: j['erpInvoiceNo'],
@@ -113,6 +124,7 @@ class InvoiceSummary {
         warehouse: j['warehouse'],
         deliveryStatus: DeliveryStatus.from(j['deliveryStatus']),
         paymentStatus: PaymentStatus.from(j['paymentStatus']),
+        activeTripNo: j['activeTripNo'],
       );
 }
 
@@ -222,6 +234,11 @@ class TripInvoice {
   final PaymentStatus paymentStatus;
   final List<InvoiceLine> lines;
 
+  /// Value still to deliver: the full total, or only the resent items of a redelivered invoice.
+  double get valueToDeliver => lines.every((l) => l.qtyRemaining == l.qtyOrdered)
+      ? totalValue
+      : lines.fold(0, (s, l) => s + l.valueOf(l.qtyRemaining));
+
   /// True once the driver recorded any result for this invoice on this trip.
   bool get isDone => const [
         DeliveryStatus.delivered,
@@ -243,7 +260,13 @@ class TripInvoice {
 }
 
 class TripStop {
-  TripStop({required this.id, required this.sequence, required this.customer, this.checkInAt, this.checkOutAt, required this.invoices});
+  TripStop(
+      {required this.id,
+      required this.sequence,
+      required this.customer,
+      this.checkInAt,
+      this.checkOutAt,
+      required this.invoices});
 
   final int id;
   final int sequence;
@@ -328,8 +351,8 @@ class SettlementReturn {
   final String itemName;
   final double qtyExpectedBack;
   final double qtyReceivedBack;
-  factory SettlementReturn.fromJson(Map<String, dynamic> j) => SettlementReturn(
-      j['itemId'], j['itemName'], toDouble(j['qtyExpectedBack']), toDouble(j['qtyReceivedBack']));
+  factory SettlementReturn.fromJson(Map<String, dynamic> j) =>
+      SettlementReturn(j['itemId'], j['itemName'], toDouble(j['qtyExpectedBack']), toDouble(j['qtyReceivedBack']));
 }
 
 class Settlement {

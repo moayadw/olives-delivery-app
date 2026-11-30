@@ -9,6 +9,7 @@ import '../../providers/driver_providers.dart';
 import '../../repositories/repositories.dart';
 import '../../services/offline_queue.dart';
 import '../widgets/common.dart';
+import '../widgets/motion.dart';
 import 'driver_trip_page.dart';
 
 /// Section 09 — driver app home: today's trips.
@@ -35,11 +36,12 @@ class _DriverHomeView extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
+        flexibleSpace: const BrandHeader(),
         toolbarHeight: 72,
         title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Hi, ${user.fullName.split(' ').first} 👋'),
+          FadeSlideIn(offset: 10, child: Text('Hi, ${user.fullName.split(' ').first} 👋')),
           Text(dateText(DateTime.now()),
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: AppColors.muted)),
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: Colors.white70)),
         ]),
         actions: [
           UserMenu(
@@ -66,7 +68,12 @@ class _DriverHomeView extends StatelessWidget {
         child: RefreshIndicator(
           onRefresh: p.load,
           child: ListView(padding: const EdgeInsets.only(bottom: 16), children: [
-            if (queue.pendingCount > 0) _SyncBanner(queue: queue),
+            NewAlertBanner(message: p.alert, onClose: p.dismissAlert),
+            AnimatedSize(
+              duration: Motion.medium,
+              curve: Motion.curve,
+              child: queue.pendingCount > 0 ? _SyncBanner(queue: queue) : const SizedBox(width: double.infinity),
+            ),
             if (p.active.isEmpty)
               const Padding(
                 padding: EdgeInsets.only(top: 60),
@@ -76,13 +83,17 @@ class _DriverHomeView extends StatelessWidget {
                   message: 'When the dispatcher plans your trip, it appears here. Pull down to refresh.',
                 ),
               ),
-            for (final t in p.active)
-              _DriverTripCard(
-                trip: t,
-                onTap: () async {
-                  await Navigator.push(context, MaterialPageRoute(builder: (_) => DriverTripPage(tripId: t.id)));
-                  await p.load();
-                },
+            for (final (i, t) in p.active.indexed)
+              FadeSlideIn(
+                key: ValueKey(t.id),
+                index: i,
+                child: _DriverTripCard(
+                  trip: t,
+                  onTap: () async {
+                    await Navigator.push(context, MaterialPageRoute(builder: (_) => DriverTripPage(tripId: t.id)));
+                    await p.load();
+                  },
+                ),
               ),
           ]),
         ),
@@ -138,9 +149,15 @@ class _DriverTripCard extends StatelessWidget {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
               Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(color: AppColors.oliveSoft, borderRadius: BorderRadius.circular(12)),
-                child: const Icon(Icons.local_shipping_rounded, color: AppColors.olive),
+                padding: const EdgeInsets.all(11),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  gradient: const LinearGradient(colors: [AppColors.olive, AppColors.oliveDark]),
+                  boxShadow: [
+                    BoxShadow(color: AppColors.olive.withAlpha(60), blurRadius: 10, offset: const Offset(0, 4))
+                  ],
+                ),
+                child: const Icon(Icons.local_shipping_rounded, color: Colors.white),
               ),
               const SizedBox(width: 12),
               Expanded(

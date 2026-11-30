@@ -3,10 +3,12 @@ import 'package:provider/provider.dart';
 import 'package:provider/single_child_widget.dart';
 
 import '../../core/enums.dart';
+import '../../core/theme.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/office_providers.dart';
 import '../../repositories/repositories.dart';
 import '../widgets/common.dart';
+import '../widgets/motion.dart';
 import 'collections_page.dart';
 import 'dashboard_page.dart';
 import 'erp_log_page.dart';
@@ -98,6 +100,9 @@ class WarehouseShell extends StatelessWidget {
               statuses: const {TripStatus.assigned, TripStatus.loading},
               emptyText: 'No trips waiting to be loaded.',
               pageFor: (t) => LoadingPage(tripId: t.id, asDriver: false),
+              alertFor: (f) => f.length == 1
+                  ? 'New trip ${f.first.tripNo} to load — driver ${f.first.driverName}.'
+                  : '${f.length} new trips to load.',
             ),
           ),
           ShellTab(
@@ -131,6 +136,9 @@ class AccountantShell extends StatelessWidget {
               statuses: const {TripStatus.settling},
               emptyText: 'No trips waiting for settlement.',
               pageFor: (t) => SettlementPage(tripId: t.id),
+              alertFor: (f) => f.length == 1
+                  ? 'Trip ${f.first.tripNo} ended — ready to settle with ${f.first.driverName}.'
+                  : '${f.length} trips ready to settle.',
             ),
           ),
           const ShellTab('Collections', Icons.payments_outlined, CollectionsPage()),
@@ -174,6 +182,9 @@ class RoleShell extends StatelessWidget {
   }
 }
 
+/// Selected tab shows a filled icon with a small bounce.
+Widget _filled(IconData icon) => PopIn(child: Icon(icon, color: AppColors.olive));
+
 class _RoleScaffold extends StatelessWidget {
   const _RoleScaffold({required this.tabs});
   final List<ShellTab> tabs;
@@ -184,14 +195,42 @@ class _RoleScaffold extends StatelessWidget {
     final user = context.watch<AuthProvider>().user!;
     return Scaffold(
       appBar: AppBar(
-        title: Text(tabs[nav.index].label),
+        flexibleSpace: const BrandHeader(),
+        // Title slides/fades when the tab changes.
+        title: AnimatedSwitcher(
+          duration: Motion.medium,
+          transitionBuilder: (c, a) => FadeTransition(
+            opacity: a,
+            child: SlideTransition(position: Tween(begin: const Offset(0, 0.3), end: Offset.zero).animate(a), child: c),
+          ),
+          child: Text(tabs[nav.index].label, key: ValueKey(nav.index)),
+        ),
         actions: [UserMenu(name: user.fullName, role: user.role.api), const SizedBox(width: 8)],
       ),
-      body: IndexedStack(index: nav.index, children: [for (final t in tabs) t.page]),
+      // IndexedStack keeps every tab alive (scroll position, filters). Hidden tabs sit at opacity 0
+      // and slightly lower, so the tab you pick fades and rises into place.
+      body: IndexedStack(index: nav.index, children: [
+        for (var i = 0; i < tabs.length; i++)
+          AnimatedOpacity(
+            opacity: i == nav.index ? 1 : 0,
+            duration: Motion.medium,
+            curve: Motion.curve,
+            child: AnimatedSlide(
+              offset: i == nav.index ? Offset.zero : const Offset(0, 0.02),
+              duration: Motion.medium,
+              curve: Motion.curve,
+              child: tabs[i].page,
+            ),
+          ),
+      ]),
       bottomNavigationBar: NavigationBar(
         selectedIndex: nav.index,
         onDestinationSelected: nav.select,
-        destinations: [for (final t in tabs) NavigationDestination(icon: Icon(t.icon), label: t.label)],
+        animationDuration: Motion.medium,
+        destinations: [
+          for (final t in tabs)
+            NavigationDestination(icon: Icon(t.icon), selectedIcon: _filled(t.icon), label: t.label),
+        ],
       ),
     );
   }

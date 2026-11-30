@@ -8,6 +8,7 @@ import '../../models/models.dart';
 import '../../providers/office_providers.dart';
 import '../../repositories/repositories.dart';
 import '../widgets/common.dart';
+import '../widgets/motion.dart';
 import 'trip_detail_page.dart';
 
 /// The trips list used by every office role. It reads the nearest [TripsProvider].
@@ -47,6 +48,7 @@ class TripsPage extends StatelessWidget {
               style: const TextStyle(color: AppColors.muted, fontWeight: FontWeight.w600)),
         ]),
       ),
+      NewAlertBanner(message: p.alert, onClose: p.dismissAlert),
       Expanded(
         child: AsyncBody(
           busy: p.busy,
@@ -63,16 +65,20 @@ class TripsPage extends StatelessWidget {
                 : ListView.builder(
                     padding: const EdgeInsets.only(top: 4, bottom: 16),
                     itemCount: p.trips.length,
-                    itemBuilder: (_, i) => _TripCard(
-                      trip: p.trips[i],
-                      onTap: () async {
-                        final t = p.trips[i];
-                        await Navigator.push(
-                          context,
-                          MaterialPageRoute(builder: (_) => pageFor?.call(t) ?? TripDetailPage(tripId: t.id)),
-                        );
-                        await p.load();
-                      },
+                    itemBuilder: (_, i) => FadeSlideIn(
+                      key: ValueKey(p.trips[i].id),
+                      index: i,
+                      child: _TripCard(
+                        trip: p.trips[i],
+                        onTap: () async {
+                          final t = p.trips[i];
+                          await Navigator.push(
+                            context,
+                            MaterialPageRoute(builder: (_) => pageFor?.call(t) ?? TripDetailPage(tripId: t.id)),
+                          );
+                          await p.load();
+                        },
+                      ),
                     ),
                   ),
           ),
@@ -160,16 +166,21 @@ class _Figure extends StatelessWidget {
 /// A trips tab with its own [TripsProvider] — used for work queues, so one shell can have
 /// several trip lists (e.g. the warehouse's "To load" and "Returns") without clashing.
 class TripQueueTab extends StatelessWidget {
-  const TripQueueTab({super.key, required this.statuses, required this.pageFor, required this.emptyText});
+  const TripQueueTab(
+      {super.key, required this.statuses, required this.pageFor, required this.emptyText, this.alertFor});
   final Set<TripStatus> statuses;
   final Widget Function(TripSummary trip) pageFor;
   final String emptyText;
+
+  /// Optional "new trip in this queue" banner text.
+  final String Function(List<TripSummary> fresh)? alertFor;
 
   @override
   Widget build(BuildContext context) {
     return ChangeNotifierProvider(
       // Work queues show every date by default: a trip from yesterday still needs loading / settling.
-      create: (c) => TripsProvider(c.read<TripRepository>(), statuses: statuses, allDates: true)..load(),
+      create: (c) =>
+          TripsProvider(c.read<TripRepository>(), statuses: statuses, allDates: true, alertFor: alertFor)..load(),
       child: TripsPage(pageFor: pageFor, emptyText: emptyText),
     );
   }

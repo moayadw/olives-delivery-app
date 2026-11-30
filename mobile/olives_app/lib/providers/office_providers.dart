@@ -51,6 +51,42 @@ class LiveProvider extends ChangeNotifier with AsyncState {
 }
 
 // ---------------- Invoices (sections 05, 06) ----------------
+/// "Send missing items": which returned quantities of a partially delivered invoice go out again
+/// (e.g. replacements for damaged or expired goods). Default = everything that came back.
+class RedeliveryProvider extends ChangeNotifier with AsyncState {
+  RedeliveryProvider(this._repo, this.invoice);
+  final InvoiceRepository _repo;
+  final InvoiceSummary invoice;
+
+  List<InvoiceLine> lines = []; // only lines with returned goods
+  final Map<int, double> qty = {};
+  final noteController = TextEditingController();
+
+  Future<void> load() => run(() async {
+        lines = (await _repo.lines(invoice.id)).where((l) => l.qtyReturned > 0).toList();
+        for (final l in lines) {
+          qty[l.id] = l.qtyReturned;
+        }
+      });
+
+  void change(InvoiceLine l, double by) {
+    qty[l.id] = ((qty[l.id] ?? 0) + by).clamp(0, l.qtyReturned).toDouble();
+    notifyListeners();
+  }
+
+  double get totalQty => qty.values.fold(0, (a, b) => a + b);
+  double get value => lines.fold(0, (s, l) => s + l.valueOf(qty[l.id] ?? 0));
+
+  Future<bool> submit() => run(() => _repo.redeliver(
+      invoice.id, {for (final e in qty.entries) if (e.value > 0) e.key: e.value}, noteController.text.trim()));
+
+  @override
+  void dispose() {
+    noteController.dispose();
+    super.dispose();
+  }
+}
+
 class InvoicesProvider extends ChangeNotifier with AsyncState {
   InvoicesProvider(this._repo);
   final InvoiceRepository _repo;
@@ -65,8 +101,10 @@ class InvoicesProvider extends ChangeNotifier with AsyncState {
   double get selectedWeight => selectedInvoices.fold(0, (s, i) => s + i.totalWeightKg);
   double get selectedValue => selectedInvoices.fold(0, (s, i) => s + i.totalValue);
 
+  /// Plannable = Pending/Rescheduled AND not still on an active trip (the server would refuse it).
   bool canSelect(InvoiceSummary i) =>
-      i.deliveryStatus == DeliveryStatus.pending || i.deliveryStatus == DeliveryStatus.rescheduled;
+      i.activeTripNo == null &&
+      (i.deliveryStatus == DeliveryStatus.pending || i.deliveryStatus == DeliveryStatus.rescheduled);
 
   Future<void> load() => run(() async {
         invoices = await _repo.list(status: statusFilter, search: searchController.text.trim());
@@ -81,6 +119,11 @@ class InvoicesProvider extends ChangeNotifier with AsyncState {
 
   void toggle(int id) {
     selected.contains(id) ? selected.remove(id) : selected.add(id);
+    notifyListeners();
+  }
+
+  void clearSelection() {
+    selected.clear();
     notifyListeners();
   }
 
@@ -162,20 +205,42 @@ class CreateTripProvider extends ChangeNotifier with AsyncState {
 // ---------------- Trips list ----------------
 /// Used by every trips tab. [statuses] turns it into a work queue, e.g. the warehouse's
 /// "To load" = {Assigned, Loading}; null = all statuses. [date] null = all dates.
-class TripsProvider extends ChangeNotifier with AsyncState {
-  TripsProvider(this._repo, {this.statuses, DateTime? date, bool allDates = false})
-      : date = allDates ? null : (date ?? DateTime.now());
+/// With [alertFor], the list also refreshes every 30 s and raises [alert] when a trip joins it
+/// (e.g. warehouse: a new trip to load; accountant: a trip ready to settle).
+class TripsProvider extends ChangeNotifier with AsyncState, NewItemsWatch {
+  TripsProvider(this._repo, {this.statuses, DateTime? date, bool allDates = false, this.alertFor})
+      : date = allDates ? null : (date ?? DateTime.now()) {
+    if (alertFor != null) watch(_poll);
+  }
   final TripRepository _repo;
   final Set<TripStatus>? statuses;
+  final String Function(List<TripSummary> fresh)? alertFor;
 
   List<TripSummary> trips = [];
   DateTime? date;
 
-  Future<void> load() => run(() async {
-        // The API filters by one status; a queue may need several, so filter here.
-        final all = await _repo.list(date: date, status: statuses?.length == 1 ? statuses!.first : null);
-        trips = statuses == null ? all : all.where((t) => statuses!.contains(t.status)).toList();
-      });
+  Future<void> load() => run(_fetch);
+
+  Future<void> _fetch() async {
+    // The API filters by one status; a queue may need several, so filter here.
+    final all = await _repo.list(date: date, status: statuses?.length == 1 ? statuses!.first : null);
+    trips = statuses == null ? all : all.where((t) => statuses!.contains(t.status)).toList();
+    if (alertFor != null) noteIds<TripSummary>(trips, (t) => t.id, alertFor!);
+  }
+
+  Future<void> _poll() async {
+    if (busy) return;
+    try {
+      await _fetch();
+      safeNotify();
+    } catch (_) {}
+  }
+
+  @override
+  void dispose() {
+    stopWatching();
+    super.dispose();
+  }
 
   void setDate(DateTime? d) {
     date = d;
@@ -340,7 +405,8 @@ class SettlementProvider extends ChangeNotifier with AsyncState {
         for (final r in data!.returns) {
           receivedControllers.putIfAbsent(
             r.itemId,
-            () => TextEditingController(text: (r.qtyReceivedBack == 0 ? r.qtyExpectedBack : r.qtyReceivedBack).toString()),
+            () => TextEditingController(
+                text: (r.qtyReceivedBack == 0 ? r.qtyExpectedBack : r.qtyReceivedBack).toString()),
           );
         }
       });

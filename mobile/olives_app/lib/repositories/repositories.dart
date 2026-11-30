@@ -40,6 +40,20 @@ class InvoiceRepository {
 
   /// Phase 1 — pull invoices from the ERP.
   Future<Map<String, dynamic>> importFromErp() async => Map<String, dynamic>.from(await api.post('/api/invoices/import'));
+
+  /// Lines of one invoice with delivered / returned / remaining quantities.
+  Future<List<InvoiceLine>> lines(int id) async {
+    final j = await api.get('/api/invoices/$id');
+    return (j['lines'] as List).map((e) => InvoiceLine.fromJson(e)).toList();
+  }
+
+  /// Partially delivered -> send these returned quantities again (lineId -> qty). It goes back to planning.
+  Future<void> redeliver(int id, Map<int, double> qty, String note) => api.post('/api/invoices/$id/redeliver', {
+        'lines': [
+          for (final e in qty.entries) {'invoiceLineId': e.key, 'qty': e.value}
+        ],
+        'note': note.isEmpty ? null : note,
+      });
 }
 
 class TripRepository {
@@ -143,7 +157,7 @@ class DriverRepository {
   Future<TripDetail> trip(int id) async => TripDetail.fromJson(await api.get('/api/driver/trips/$id'));
   Future<void> startTrip(int id) => api.post('/api/driver/trips/$id/start');
   Future<Settlement> endTrip(int id) async => Settlement.fromJson(await api.post('/api/driver/trips/$id/end'));
-  Future<void> checkIn(int stopId, double lat, double lng) =>
+  Future<void> checkIn(int stopId, double? lat, double? lng) =>
       api.post('/api/driver/stops/$stopId/check-in', {'latitude': lat, 'longitude': lng});
   Future<void> checkOut(int stopId) => api.post('/api/driver/stops/$stopId/check-out');
 

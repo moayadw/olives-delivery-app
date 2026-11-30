@@ -29,7 +29,7 @@ class _CreateTripView extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.watch<CreateTripProvider>();
     return Scaffold(
-      appBar: AppBar(title: const Text('New trip')),
+      appBar: AppBar(flexibleSpace: const BrandHeader(), title: const Text('New trip')),
       body: AsyncBody(
         busy: p.busy,
         error: p.error,

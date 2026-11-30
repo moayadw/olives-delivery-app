@@ -163,7 +163,9 @@ public class InvoiceService(OlivesDbContext db, IErpClient erp, StatusService st
             .Select(x => new InvoiceListItem(
                 x.Id, x.ErpInvoiceNo, x.InvoiceDate, x.Customer!.Name, x.Customer.Zone != null ? x.Customer.Zone.Name : null,
                 x.TotalValue, x.TotalWeightKg, x.PaymentType, x.Priority, x.RequiredDeliveryDate, x.Warehouse!.Name,
-                x.DeliveryStatus, x.PaymentStatus, x.ErpSyncStatus))
+                x.DeliveryStatus, x.PaymentStatus, x.ErpSyncStatus,
+                db.TripInvoices.Where(t => t.InvoiceId == x.Id && t.IsActive && t.Trip!.Status != TripStatus.Closed)
+                    .Select(t => t.Trip!.TripNo).FirstOrDefault()))
             .ToListAsync();
     }
 
@@ -195,6 +197,47 @@ public class InvoiceService(OlivesDbContext db, IErpClient erp, StatusService st
         await db.SaveChangesAsync();
     }
 
+    /// <summary>
+    /// Partially delivered invoice → send the chosen returned quantities again (e.g. replace damaged or expired
+    /// items). Those quantities become "remaining" again, so the next trip loads and delivers only them, and the
+    /// driver collects only their value. Lines not chosen stay returned (final). Allowed after the trip is closed,
+    /// i.e. once the warehouse has checked the returned goods in.
+    /// </summary>
+    public async Task RedeliverAsync(int id, RedeliverRequest req)
+    {
+        var inv = await db.Invoices.Include(i => i.Lines).ThenInclude(l => l.Item)
+                      .FirstOrDefaultAsync(i => i.Id == id && i.CompanyId == me.CompanyId)
+                  ?? throw new NotFoundException("Invoice");
+        if (inv.DeliveryStatus != DeliveryStatus.PartiallyDelivered)
+            throw new BusinessException("Only partially delivered invoices can be sent again.", 409);
+
+        var link = await db.TripInvoices.Include(t => t.Trip).FirstOrDefaultAsync(t => t.InvoiceId == id && t.IsActive);
+        if (link is not null && link.Trip!.Status != TripStatus.Closed)
+            throw new BusinessException($"Close trip {link.Trip.TripNo} first, so the returned goods are checked in.", 409);
+
+        var chosen = req.Lines.Where(l => l.Qty > 0).ToList();
+        if (chosen.Count == 0) throw new BusinessException("Choose at least one item to send again.");
+
+        var summary = new List<string>();
+        foreach (var c in chosen)
+        {
+            var il = inv.Lines.FirstOrDefault(l => l.Id == c.InvoiceLineId)
+                     ?? throw new NotFoundException($"Invoice line {c.InvoiceLineId}");
+            if (c.Qty > il.QtyReturned)
+                throw new BusinessException($"{il.Item?.Name}: only {il.QtyReturned:0.##} were returned.");
+            il.QtyReturned -= c.Qty;                         // back to "remaining" → loaded on the next trip
+            if (il.QtyReturned == 0) il.FailureReasonId = null;
+            summary.Add($"{c.Qty:0.##} {il.Item?.Name}");
+        }
+
+        if (link is not null) link.IsActive = false;         // free it for a new trip; the old attempt stays in history
+        inv.ErpSyncStatus = ErpSyncStatus.NotReady;           // the ERP gets the final result when the new trip closes
+        var note = "Send again: " + string.Join(", ", summary) + (string.IsNullOrWhiteSpace(req.Note) ? "" : $" — {req.Note}");
+        status.SetStatus(inv, DeliveryStatus.Rescheduled, me.UserId, note);
+        status.Audit(me.UserId, "RedeliverInvoice", nameof(InvoiceHeader), id, req);
+        await db.SaveChangesAsync();
+    }
+
     private static InvoiceListItem ToListItem(InvoiceHeader x) => new(
         x.Id, x.ErpInvoiceNo, x.InvoiceDate, x.Customer!.Name, x.Customer.Zone?.Name, x.TotalValue, x.TotalWeightKg,
         x.PaymentType, x.Priority, x.RequiredDeliveryDate, x.Warehouse!.Name, x.DeliveryStatus, x.PaymentStatus, x.ErpSyncStatus);
@@ -208,6 +251,15 @@ public static class Mapping
     public static InvoiceLineDto ToDto(InvoiceLine l) =>
         new(l.Id, l.ItemId, l.Item?.Name ?? "", l.Unit, l.QtyOrdered, l.QtyDelivered, l.QtyReturned,
             l.QtyRemaining, l.UnitPrice, l.TaxAmount, l.WeightKg);
+
+    /// <summary>
+    /// Part of an invoice total that is still to deliver. Untouched invoice → the full (official ERP) total;
+    /// otherwise each line's amount scaled to its remaining quantity.
+    /// </summary>
+    public static decimal Remaining(InvoiceHeader inv, decimal fullTotal, Func<InvoiceLine, decimal> lineAmount) =>
+        inv.Lines.All(l => l.QtyRemaining == l.QtyOrdered)
+            ? fullTotal
+            : Math.Round(inv.Lines.Sum(l => l.QtyOrdered == 0 ? 0 : lineAmount(l) * l.QtyRemaining / l.QtyOrdered), 3);
 
     /// <summary>Value of a quantity of a line, including its share of tax.</summary>
     public static decimal ValueOf(InvoiceLine l, decimal qty) =>

@@ -18,13 +18,18 @@ public record InvoiceListItem(
     int Id, string ErpInvoiceNo, DateTime InvoiceDate, string CustomerName, string? Zone,
     decimal TotalValue, decimal TotalWeightKg, PaymentMethod PaymentType, int Priority,
     DateTime? RequiredDeliveryDate, string Warehouse,
-    DeliveryStatus DeliveryStatus, PaymentStatus PaymentStatus, ErpSyncStatus ErpSyncStatus);
+    DeliveryStatus DeliveryStatus, PaymentStatus PaymentStatus, ErpSyncStatus ErpSyncStatus,
+    string? ActiveTripNo = null); // the trip it is on right now (a rescheduled invoice stays on its trip until that trip is closed)
 
 public record InvoiceLineDto(
     int Id, int ItemId, string ItemName, string Unit, decimal QtyOrdered, decimal QtyDelivered,
     decimal QtyReturned, decimal QtyRemaining, decimal UnitPrice, decimal TaxAmount, decimal WeightKg);
 
 public record StatusHistoryDto(DeliveryStatus? From, DeliveryStatus To, DateTime At, string? Note);
+
+/// <summary>Send returned goods of a partially delivered invoice again (e.g. replace damaged items).</summary>
+public record RedeliverLine(int InvoiceLineId, decimal Qty);
+public record RedeliverRequest(List<RedeliverLine> Lines, string? Note);
 
 public record InvoiceDetail(InvoiceListItem Header, string DeliveryAddress, CustomerDto Customer,
     List<InvoiceLineDto> Lines, List<StatusHistoryDto> History);
@@ -60,7 +65,8 @@ public record SetLoadedQtyRequest(int ItemId, decimal QtyLoaded);
 
 // ---------- Driver / delivery ----------
 public record GpsPoint(double Latitude, double Longitude);
-public record CheckInRequest(double Latitude, double Longitude);
+/// <summary>Latitude/Longitude are optional: the phone may have no GPS fix (only allowed while the radius check is off).</summary>
+public record CheckInRequest(double? Latitude, double? Longitude);
 
 public record DeliveryLineInput(int InvoiceLineId, decimal QtyDelivered, decimal QtyReturned, int? ReturnReasonId);
 

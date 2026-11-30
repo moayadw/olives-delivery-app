@@ -49,7 +49,7 @@ class _DeliveryView extends StatelessWidget {
     final inv = p.invoice;
 
     return Scaffold(
-      appBar: AppBar(title: Text('#${inv.erpInvoiceNo} · $customerName')),
+      appBar: AppBar(flexibleSpace: const BrandHeader(), title: Text('#${inv.erpInvoiceNo} · $customerName')),
       body: ListView(padding: const EdgeInsets.only(bottom: 120), children: [
         if (p.error != null) ErrorBanner(p.error!),
 
@@ -68,7 +68,8 @@ class _DeliveryView extends StatelessWidget {
 
         // 2) Quantities
         SectionCard(title: 'Items', children: [
-          for (final l in inv.lines)
+          // Lines already settled on an earlier trip (nothing remaining) are hidden.
+          for (final l in inv.lines.where((l) => l.qtyRemaining > 0))
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 6),
               child: Row(children: [

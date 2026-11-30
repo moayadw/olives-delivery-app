@@ -21,6 +21,9 @@ enum DeliveryStatus {
   final String labelAr;
   final Color color;
 
+  /// English label, e.g. OutForDelivery → "Out for delivery".
+  String get label => api.replaceAllMapped(RegExp(r'(?<=[a-z])([A-Z])'), (m) => ' ${m[1]!.toLowerCase()}');
+
   static DeliveryStatus from(String v) => values.firstWhere((e) => e.api == v, orElse: () => pending);
 }
 
